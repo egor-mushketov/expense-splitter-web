@@ -11,7 +11,9 @@ https://github.com/egor-mushketov/expense-splitter-api
 Интерактивная документация API (Swagger UI):  
 https://egor-mushketov.github.io/expense-splitter-api/
 
+
 ---
+
 
 ## Быстрый старт: запуск сервера и подключение с сайта
 
