@@ -5,8 +5,11 @@
 Опубликованная версия на GitHub Pages:  
 https://egor-mushketov.github.io/expense-splitter-web/
 
-Спецификация OpenAPI бэкенда:  
-https://egor-mushketov.github.io/expense-splitter-api/openapi.yaml
+Репозиторий бэкенда (курсовая работа):  
+https://github.com/egor-mushketov/expense-splitter-api
+
+Интерактивная документация API (Swagger UI):  
+https://egor-mushketov.github.io/expense-splitter-api/
 
 ---
 
