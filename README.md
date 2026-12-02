@@ -14,7 +14,6 @@ https://egor-mushketov.github.io/expense-splitter-api/
 
 ---
 
-
 ## Быстрый старт: запуск сервера и подключение с сайта
 
 Бэкенд упакован в готовый Docker-образ `ghcr.io/egor-mushketov/expense-splitter-api:latest` и поддерживает CORS и Private Network Access для обращений из браузера к локально запущенному API.
