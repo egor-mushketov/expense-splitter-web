@@ -1,0 +1,22 @@
+{
+  "name": "expense-splitter-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Веб-интерфейс сервиса «Распределение общих расходов» (expense-splitter-api)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "globals": "^15.14.0",
+    "jsdom": "^25.0.1",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.4"
+  }
+}
