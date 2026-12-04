@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_AMOUNT,
+  MAX_EXPENSE_TITLE_LENGTH,
+  MAX_GROUP_NAME_LENGTH,
+  MAX_PARTICIPANT_NAME_LENGTH,
+  MIN_AMOUNT,
   escapeHtml,
   formatDateTime,
   formatMoney,
@@ -10,6 +15,7 @@ import {
   validateExpenseInput,
   validateGroupInput,
   validateParticipantName,
+  validatePositiveAmount,
   validateSettlementInput,
 } from '../src/formatters.js';
 
@@ -85,27 +91,132 @@ describe('formatters: participants parsing and validation', () => {
     ).toBe(false);
   });
 
-  it('rejects duplicate or empty participant names', () => {
+  it('rejects group names over 100 chars and invalid participants in group list', () => {
+    const exact100 = 'Г'.repeat(MAX_GROUP_NAME_LENGTH);
+    expect(
+      validateGroupInput({
+        name: exact100,
+        currency: 'RUB',
+        participantsText: 'Иван, Анна-2',
+      }).valid,
+    ).toBe(true);
+
+    const over100 = 'Г'.repeat(MAX_GROUP_NAME_LENGTH + 1);
+    expect(
+      validateGroupInput({
+        name: over100,
+        currency: 'RUB',
+        participantsText: 'Иван',
+      }),
+    ).toEqual({
+      valid: false,
+      error: `Название группы не должно превышать ${MAX_GROUP_NAME_LENGTH} символов`,
+    });
+
+    const over50Participant = 'А'.repeat(MAX_PARTICIPANT_NAME_LENGTH + 1);
+    expect(
+      validateGroupInput({
+        name: 'Поездка',
+        currency: 'RUB',
+        participantsText: `Иван, ${over50Participant}`,
+      }).valid,
+    ).toBe(false);
+
+    expect(
+      validateGroupInput({
+        name: 'Поездка',
+        currency: 'RUB',
+        participantsText: 'Иван, ---',
+      }).valid,
+    ).toBe(false);
+  });
+
+  it('rejects duplicate, empty, over-50-char, or symbol-only participant names', () => {
     expect(validateParticipantName('  Елена  ', [{ id: 1, name: 'Анна' }])).toEqual({
       valid: true,
       data: 'Елена',
     });
+    expect(validateParticipantName('Иван', []).valid).toBe(true);
+    expect(validateParticipantName('Анна-2', []).valid).toBe(true);
+    expect(validateParticipantName('А'.repeat(MAX_PARTICIPANT_NAME_LENGTH), []).valid).toBe(true);
+
+    expect(validateParticipantName('А'.repeat(MAX_PARTICIPANT_NAME_LENGTH + 1), [])).toEqual({
+      valid: false,
+      error: `Имя участника не должно превышать ${MAX_PARTICIPANT_NAME_LENGTH} символов`,
+    });
+
+    expect(validateParticipantName('№%', [])).toEqual({
+      valid: false,
+      error: 'Имя участника должно содержать хотя бы одну букву или цифру',
+    });
+    expect(validateParticipantName('---', []).valid).toBe(false);
     expect(validateParticipantName('анна', [{ id: 1, name: 'Анна' }]).valid).toBe(false);
     expect(validateParticipantName('   ', []).valid).toBe(false);
   });
 });
 
 describe('formatters: expense and settlement validation', () => {
-  it('parses positive decimal amounts and rejects zero or negative values', () => {
+  it('parses valid decimal amounts with dot or comma up to MAX_AMOUNT', () => {
+    expect(MIN_AMOUNT).toBe(0.01);
+    expect(MAX_AMOUNT).toBe(100_000_000);
+
+    expect(parsePositiveAmount('123.45')).toBe(123.45);
+    expect(parsePositiveAmount('123,45')).toBe(123.45);
     expect(parsePositiveAmount('1500,50')).toBe(1500.5);
+    expect(parsePositiveAmount('100000000')).toBe(100_000_000);
+    expect(parsePositiveAmount(100_000_000)).toBe(100_000_000);
     expect(parsePositiveAmount(99.99)).toBe(99.99);
+  });
+
+  it('rejects zero, negative, over-max, >2 decimals, exponential, and 20-digit amounts', () => {
+    expect(validatePositiveAmount(0)).toEqual({
+      valid: false,
+      error: 'Сумма должна быть больше 0',
+    });
+    expect(validatePositiveAmount('0')).toEqual({
+      valid: false,
+      error: 'Сумма должна быть больше 0',
+    });
+    expect(validatePositiveAmount(-50)).toEqual({
+      valid: false,
+      error: 'Сумма должна быть больше 0',
+    });
+    expect(validatePositiveAmount('-50')).toEqual({
+      valid: false,
+      error: 'Сумма должна быть больше 0',
+    });
+    expect(validatePositiveAmount('10.123')).toEqual({
+      valid: false,
+      error: 'Укажите не более 2 знаков после запятой',
+    });
+    expect(validatePositiveAmount('0.001')).toEqual({
+      valid: false,
+      error: 'Укажите не более 2 знаков после запятой',
+    });
+    expect(validatePositiveAmount(100_000_000.01)).toEqual({
+      valid: false,
+      error: 'Сумма не может превышать 100 000 000',
+    });
+    expect(validatePositiveAmount('100000001')).toEqual({
+      valid: false,
+      error: 'Сумма не может превышать 100 000 000',
+    });
+    expect(validatePositiveAmount('12345678901234567890')).toEqual({
+      valid: false,
+      error: 'Сумма не может превышать 100 000 000',
+    });
+
+    expect(parsePositiveAmount('1e10')).toBeNull();
+    expect(parsePositiveAmount('1e20')).toBeNull();
+    expect(parsePositiveAmount('12345678901234567890')).toBeNull();
+    expect(parsePositiveAmount('10.123')).toBeNull();
+    expect(parsePositiveAmount('100000001')).toBeNull();
     expect(parsePositiveAmount(0)).toBeNull();
     expect(parsePositiveAmount(-50)).toBeNull();
-    expect(parsePositiveAmount('0.001')).toBeNull();
     expect(parsePositiveAmount('abc')).toBeNull();
   });
 
-  it('validates expense payload', () => {
+  it('validates expense payload including title max length and amount limits', () => {
     expect(
       validateExpenseInput({
         title: ' Ужин в кафе ',
@@ -124,6 +235,27 @@ describe('formatters: expense and settlement validation', () => {
     });
 
     expect(
+      validateExpenseInput({
+        title: 'Т'.repeat(MAX_EXPENSE_TITLE_LENGTH),
+        amount: 100,
+        payerId: 1,
+        participantIds: [1],
+      }).valid,
+    ).toBe(true);
+
+    expect(
+      validateExpenseInput({
+        title: 'Т'.repeat(MAX_EXPENSE_TITLE_LENGTH + 1),
+        amount: 100,
+        payerId: 1,
+        participantIds: [1],
+      }),
+    ).toEqual({
+      valid: false,
+      error: `Название траты не должно превышать ${MAX_EXPENSE_TITLE_LENGTH} символов`,
+    });
+
+    expect(
       validateExpenseInput({ title: '', amount: 100, payerId: 1, participantIds: [1] }).valid,
     ).toBe(false);
     expect(
@@ -131,6 +263,14 @@ describe('formatters: expense and settlement validation', () => {
     ).toBe(false);
     expect(
       validateExpenseInput({ title: 'Такси', amount: -10, payerId: 1, participantIds: [1] }).valid,
+    ).toBe(false);
+    expect(
+      validateExpenseInput({ title: 'Такси', amount: '10.123', payerId: 1, participantIds: [1] })
+        .valid,
+    ).toBe(false);
+    expect(
+      validateExpenseInput({ title: 'Такси', amount: '100000001', payerId: 1, participantIds: [1] })
+        .valid,
     ).toBe(false);
     expect(
       validateExpenseInput({ title: 'Такси', amount: 500, payerId: 1, participantIds: [] }).valid,
