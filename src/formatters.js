@@ -1,5 +1,15 @@
 export const SUPPORTED_CURRENCIES = ['RUB', 'USD', 'EUR'];
 
+export const MIN_AMOUNT = 0.01;
+export const MAX_AMOUNT = 100_000_000;
+export const MAX_GROUP_NAME_LENGTH = 100;
+export const MAX_EXPENSE_TITLE_LENGTH = 100;
+export const MAX_PARTICIPANT_NAME_LENGTH = 50;
+
+const PARTICIPANT_LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u;
+const AMOUNT_FORMAT_RE = /^\d+([.,]\d{1,2})?$/;
+const TOO_MANY_DECIMALS_RE = /^-?\d+[.,]\d{3,}$/;
+
 const HTML_ESCAPE_MAP = {
   '&': '&amp;',
   '<': '&lt;',
@@ -122,31 +132,83 @@ export function parseParticipantsInput(rawText) {
 }
 
 /**
- * Parses a positive decimal amount (>= 0.01). Returns null when invalid.
+ * Validates a positive decimal amount (> 0 and <= 100_000_000, up to 2 decimal places).
  */
-export function parsePositiveAmount(rawAmount) {
+export function validatePositiveAmount(rawAmount) {
   if (typeof rawAmount === 'number') {
-    if (!Number.isFinite(rawAmount) || rawAmount < 0.01) {
-      return null;
+    if (!Number.isFinite(rawAmount)) {
+      return { valid: false, error: 'Введите корректную сумму' };
     }
-    return Math.round(rawAmount * 100) / 100;
+    if (rawAmount <= 0) {
+      return { valid: false, error: 'Сумма должна быть больше 0' };
+    }
+    if (rawAmount > MAX_AMOUNT) {
+      return { valid: false, error: 'Сумма не может превышать 100 000 000' };
+    }
+    const asString = String(rawAmount);
+    if (/[eE]/.test(asString)) {
+      if (rawAmount < MIN_AMOUNT) {
+        return { valid: false, error: 'Укажите не более 2 знаков после запятой' };
+      }
+      return { valid: false, error: 'Введите корректную сумму' };
+    }
+    if (TOO_MANY_DECIMALS_RE.test(asString)) {
+      return { valid: false, error: 'Укажите не более 2 знаков после запятой' };
+    }
+    if (rawAmount < MIN_AMOUNT) {
+      return { valid: false, error: 'Сумма должна быть больше 0' };
+    }
+    return { valid: true, value: Math.round(rawAmount * 100) / 100 };
   }
 
   if (typeof rawAmount !== 'string') {
-    return null;
+    return { valid: false, error: 'Введите корректную сумму' };
   }
 
-  const normalized = rawAmount.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(normalized)) {
-    return null;
+  const cleaned = rawAmount.trim().replace(/\s+/g, '');
+  if (!cleaned) {
+    return { valid: false, error: 'Введите сумму' };
+  }
+
+  if (cleaned.startsWith('-')) {
+    return { valid: false, error: 'Сумма должна быть больше 0' };
+  }
+
+  if (TOO_MANY_DECIMALS_RE.test(cleaned)) {
+    return { valid: false, error: 'Укажите не более 2 знаков после запятой' };
+  }
+
+  if (!AMOUNT_FORMAT_RE.test(cleaned)) {
+    return {
+      valid: false,
+      error: 'Введите корректную сумму (только цифры и до 2 знаков после запятой)',
+    };
+  }
+
+  const normalized = cleaned.replace(',', '.');
+  const [integerPart] = normalized.split('.');
+  const significantInt = integerPart.replace(/^0+/, '');
+  if (significantInt.length > 9) {
+    return { valid: false, error: 'Сумма не может превышать 100 000 000' };
   }
 
   const parsed = Number(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0.01) {
-    return null;
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return { valid: false, error: 'Сумма должна быть больше 0' };
+  }
+  if (parsed > MAX_AMOUNT) {
+    return { valid: false, error: 'Сумма не может превышать 100 000 000' };
   }
 
-  return Math.round(parsed * 100) / 100;
+  return { valid: true, value: Math.round(parsed * 100) / 100 };
+}
+
+/**
+ * Parses a positive decimal amount (> 0 and <= 100_000_000). Returns null when invalid.
+ */
+export function parsePositiveAmount(rawAmount) {
+  const result = validatePositiveAmount(rawAmount);
+  return result.valid ? result.value : null;
 }
 
 function toPositiveId(rawId) {
@@ -157,6 +219,26 @@ function toPositiveId(rawId) {
   return num;
 }
 
+function validateParticipantTextRules(name, { withNameInError = false } = {}) {
+  const subject = withNameInError ? `Имя участника «${name}»` : 'Имя участника';
+
+  if (name.length > MAX_PARTICIPANT_NAME_LENGTH) {
+    return {
+      valid: false,
+      error: `${subject} не должно превышать ${MAX_PARTICIPANT_NAME_LENGTH} символов`,
+    };
+  }
+
+  if (!PARTICIPANT_LETTER_OR_DIGIT_RE.test(name)) {
+    return {
+      valid: false,
+      error: `${subject} должно содержать хотя бы одну букву или цифру`,
+    };
+  }
+
+  return { valid: true };
+}
+
 /**
  * Validates fields for creating a new group (`CreateGroupRequest`).
  */
@@ -165,8 +247,11 @@ export function validateGroupInput({ name, currency = 'RUB', participantsText })
   if (!trimmedName) {
     return { valid: false, error: 'Введите название группы' };
   }
-  if (trimmedName.length > 120) {
-    return { valid: false, error: 'Название группы не должно превышать 120 символов' };
+  if (trimmedName.length > MAX_GROUP_NAME_LENGTH) {
+    return {
+      valid: false,
+      error: `Название группы не должно превышать ${MAX_GROUP_NAME_LENGTH} символов`,
+    };
   }
 
   const normalizedCurrency =
@@ -180,9 +265,11 @@ export function validateGroupInput({ name, currency = 'RUB', participantsText })
     return { valid: false, error: 'Укажите хотя бы одного участника группы' };
   }
 
-  const tooLong = participants.find((item) => item.length > 100);
-  if (tooLong) {
-    return { valid: false, error: `Имя участника «${tooLong}» превышает 100 символов` };
+  for (const participant of participants) {
+    const check = validateParticipantTextRules(participant, { withNameInError: true });
+    if (!check.valid) {
+      return check;
+    }
   }
 
   return {
@@ -203,8 +290,10 @@ export function validateParticipantName(rawName, existingParticipants = []) {
   if (!cleaned) {
     return { valid: false, error: 'Введите имя участника' };
   }
-  if (cleaned.length > 100) {
-    return { valid: false, error: 'Имя участника не должно превышать 100 символов' };
+
+  const rulesCheck = validateParticipantTextRules(cleaned);
+  if (!rulesCheck.valid) {
+    return rulesCheck;
   }
 
   const lower = cleaned.toLowerCase();
@@ -228,13 +317,16 @@ export function validateExpenseInput({ title, amount, payerId, participantIds })
   if (!trimmedTitle) {
     return { valid: false, error: 'Введите название траты' };
   }
-  if (trimmedTitle.length > 200) {
-    return { valid: false, error: 'Название траты не должно превышать 200 символов' };
+  if (trimmedTitle.length > MAX_EXPENSE_TITLE_LENGTH) {
+    return {
+      valid: false,
+      error: `Название траты не должно превышать ${MAX_EXPENSE_TITLE_LENGTH} символов`,
+    };
   }
 
-  const parsedAmount = parsePositiveAmount(amount);
-  if (parsedAmount === null) {
-    return { valid: false, error: 'Сумма траты должна быть больше 0 (минимум 0.01)' };
+  const amountCheck = validatePositiveAmount(amount);
+  if (!amountCheck.valid) {
+    return { valid: false, error: amountCheck.error };
   }
 
   const normalizedPayerId = toPositiveId(payerId);
@@ -254,7 +346,7 @@ export function validateExpenseInput({ title, amount, payerId, participantIds })
     valid: true,
     data: {
       title: trimmedTitle,
-      amount: parsedAmount,
+      amount: amountCheck.value,
       payerId: normalizedPayerId,
       participantIds: normalizedIds,
     },
@@ -279,9 +371,9 @@ export function validateSettlementInput({ fromParticipantId, toParticipantId, am
     return { valid: false, error: 'Нельзя оформить погашение долга самому себе' };
   }
 
-  const parsedAmount = parsePositiveAmount(amount);
-  if (parsedAmount === null) {
-    return { valid: false, error: 'Сумма погашения должна быть больше 0 (минимум 0.01)' };
+  const amountCheck = validatePositiveAmount(amount);
+  if (!amountCheck.valid) {
+    return { valid: false, error: amountCheck.error };
   }
 
   return {
@@ -289,7 +381,7 @@ export function validateSettlementInput({ fromParticipantId, toParticipantId, am
     data: {
       fromParticipantId: fromId,
       toParticipantId: toId,
-      amount: parsedAmount,
+      amount: amountCheck.value,
     },
   };
 }

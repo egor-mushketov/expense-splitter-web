@@ -1,4 +1,9 @@
 import {
+  MAX_AMOUNT,
+  MAX_EXPENSE_TITLE_LENGTH,
+  MAX_GROUP_NAME_LENGTH,
+  MAX_PARTICIPANT_NAME_LENGTH,
+  MIN_AMOUNT,
   SUPPORTED_CURRENCIES,
   escapeHtml,
   formatDateTime,
@@ -93,7 +98,7 @@ function renderServerBar(state) {
   `;
 }
 
-function renderNotice(state) {
+export function renderNoticeHtml(state) {
   if (!state.notice) {
     return '';
   }
@@ -203,7 +208,7 @@ function renderGroupsSidebar(state) {
               id="group-name-input"
               name="name"
               type="text"
-              maxlength="120"
+              maxlength="${MAX_GROUP_NAME_LENGTH}"
               placeholder="Например: Выходные на даче"
               value="${escapeHtml(state.groupForm.name)}"
               ${!isConnected || state.submitting ? 'disabled' : ''}
@@ -287,7 +292,7 @@ function renderParticipantsSection(group, state) {
           id="new-participant-input"
           name="participantName"
           type="text"
-          maxlength="100"
+          maxlength="${MAX_PARTICIPANT_NAME_LENGTH}"
           placeholder="Имя нового участника"
           value="${escapeHtml(state.participantFormName)}"
           ${state.submitting ? 'disabled' : ''}
@@ -459,7 +464,8 @@ function renderBalancesSection(group, balancesData, state) {
                     name="amount"
                     type="number"
                     step="0.01"
-                    min="0.01"
+                    min="${MIN_AMOUNT}"
+                    max="${MAX_AMOUNT}"
                     placeholder="500.00"
                     value="${escapeHtml(state.settlementForm.amount)}"
                     ${state.submitting ? 'disabled' : ''}
@@ -573,7 +579,7 @@ function renderExpensesSection(group, state) {
               id="expense-title-input"
               name="title"
               type="text"
-              maxlength="200"
+              maxlength="${MAX_EXPENSE_TITLE_LENGTH}"
               placeholder="Ужин в кафе"
               value="${escapeHtml(state.expenseForm.title)}"
               ${state.submitting ? 'disabled' : ''}
@@ -587,7 +593,8 @@ function renderExpensesSection(group, state) {
               name="amount"
               type="number"
               step="0.01"
-              min="0.01"
+              min="${MIN_AMOUNT}"
+              max="${MAX_AMOUNT}"
               placeholder="1500.00"
               value="${escapeHtml(state.expenseForm.amount)}"
               ${state.submitting ? 'disabled' : ''}
@@ -762,8 +769,10 @@ export function renderAppHtml(state) {
   return `
     <div class="app-shell">
       ${renderServerBar(state)}
+      <div class="toast-region" data-toast-region aria-live="polite">
+        ${renderNoticeHtml(state)}
+      </div>
       <main class="container">
-        ${renderNotice(state)}
         <div class="layout-grid">
           ${renderGroupsSidebar(state)}
           <div class="workspace-col">

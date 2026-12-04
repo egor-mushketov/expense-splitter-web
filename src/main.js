@@ -6,7 +6,7 @@ import {
   validateParticipantName,
   validateSettlementInput,
 } from './formatters.js';
-import { renderAppHtml } from './render.js';
+import { renderAppHtml, renderNoticeHtml } from './render.js';
 import {
   DEFAULT_SERVER_URL,
   getSavedServerUrl,
@@ -52,6 +52,9 @@ const state = {
   },
 };
 
+const SUCCESS_NOTICE_TIMEOUT_MS = 4500;
+let noticeTimerId = null;
+
 function render() {
   if (!rootEl) {
     return;
@@ -59,11 +62,42 @@ function render() {
   rootEl.innerHTML = renderAppHtml(state);
 }
 
+function renderToastOnly() {
+  if (!rootEl) {
+    return;
+  }
+  const toastRegion = rootEl.querySelector('[data-toast-region]');
+  if (!toastRegion) {
+    render();
+    return;
+  }
+  toastRegion.innerHTML = renderNoticeHtml(state);
+}
+
+function clearNoticeTimer() {
+  if (noticeTimerId !== null) {
+    clearTimeout(noticeTimerId);
+    noticeTimerId = null;
+  }
+}
+
 function setNotice(type, text) {
+  clearNoticeTimer();
   state.notice = { type, text };
+
+  if (type === 'success') {
+    noticeTimerId = setTimeout(() => {
+      noticeTimerId = null;
+      if (state.notice?.type === 'success') {
+        state.notice = null;
+        renderToastOnly();
+      }
+    }, SUCCESS_NOTICE_TIMEOUT_MS);
+  }
 }
 
 function clearNotice() {
+  clearNoticeTimer();
   state.notice = null;
 }
 
@@ -479,7 +513,7 @@ function attachEventListeners() {
     switch (action) {
       case 'dismiss-notice':
         clearNotice();
-        render();
+        renderToastOnly();
         break;
 
       case 'fill-default-url':
